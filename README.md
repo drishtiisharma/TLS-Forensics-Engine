@@ -54,7 +54,7 @@ The OS trust check uses the local machine’s configured trust store. The transm
 
 ## Dashboard and exports
 
-The Streamlit dashboard has nine sections:
+The Streamlit dashboard has ten sections:
 
 1. **Overview** — target, resolved addresses, negotiated settings, and selected posture highlights.
 2. **TLS Configuration** — cipher-suite component explanations and version-probe results.
@@ -65,6 +65,9 @@ The Streamlit dashboard has nine sections:
 7. **Cryptographic Intelligence** — correlated evidence, explanations, and confidence levels.
 8. **Visual Analytics** — charts for version probes, certificate validity, captured record sizes, and key-size summaries when the relevant data exists.
 9. **Raw Evidence** — the complete collected report bundle as JSON.
+10. **Cryptographic Vulnerability Assessment** — transparent rule-based findings, severity and coverage summaries, remediation, standards references, and a conditional attack-surface analysis.
+
+The assessment uses existing scan observations and does not add network probes. It distinguishes observed configuration weaknesses from conditional attack scenarios, includes explicit rule conditions and supporting evidence, and reports unavailable observations as partially assessed or not assessed. The server's full accepted cipher list, server-side ticket-key lifecycle, and TLS 1.3 encrypted handshake details are not collected; absence of evidence for these areas is not treated as secure.
 
 The application can download reports in:
 
@@ -119,10 +122,17 @@ tls-forensics/
 │   └── fingerprint.py           # Handshake variations, endpoint comparison, heuristics
 ├── analysis/
 │   ├── crypto_analysis.py       # Cipher explanations and HKDF reference calculation
-│   └── correlation.py           # Evidence correlation and confidence-scored findings
+│   ├── correlation.py           # Evidence correlation and confidence-scored findings
+│   └── vulnerability_assessment.py # Passive, evidence-driven cryptographic assessment rules
 ├── reports/
 │   └── report_generator.py      # JSON, HTML, and PDF generation
 └── requirements.txt
+```
+
+Focused synthetic-evidence rule tests can be run with:
+
+```powershell
+python -m unittest discover -s tests
 ```
 
 ## Limits and safety

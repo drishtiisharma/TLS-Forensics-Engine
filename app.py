@@ -15,6 +15,7 @@ from analysis.crypto_analysis import (
     decompose_cipher_suite,
     verify_rfc8448_hkdf_test_vector,
 )
+from analysis.vulnerability_assessment import assess_cryptographic_vulnerabilities
 from reports.report_generator import (
     generate_html_report,
     generate_json_report,
@@ -105,6 +106,15 @@ def execute_full_forensic_scan(raw_target: str, trials: int) -> Dict[str, Any]:
         behavior_data=mod5,
         cipher_decomp=cipher_decomp,
     )
+    vulnerability_assessment = assess_cryptographic_vulnerabilities(
+        config_data=mod1,
+        handshake_data=mod2,
+        cert_data=mod3,
+        kex_data=mod4,
+        behavior_data=mod5,
+        cipher_decomp=cipher_decomp,
+        target_hostname=hostname,
+    )
 
     progress.progress(100, text="Forensic analysis complete.")
     progress.empty()
@@ -124,6 +134,7 @@ def execute_full_forensic_scan(raw_target: str, trials: int) -> Dict[str, Any]:
         "cipher_decomposition": cipher_decomp,
         "hkdf_reference": hkdf_info,
         "intelligence_findings": findings,
+        "cryptographic_assessment": vulnerability_assessment,
     }
 
 
@@ -193,6 +204,7 @@ mod5 = bundle["module5_behavior"]
 decomp = bundle["cipher_decomposition"]
 hkdf_ref = bundle["hkdf_reference"]
 findings = bundle["intelligence_findings"]
+vulnerability_assessment = bundle.get("cryptographic_assessment", {})
 
 # Export bar at top of results
 exp_c1, exp_c2, exp_c3, exp_c4 = st.columns([3.5, 1, 1, 1])
@@ -236,6 +248,7 @@ tabs = st.tabs(
         "7. Cryptographic Intelligence",
         "8. Visual Analytics",
         "9. Raw Evidence",
+        "10. Vulnerability Assessment",
     ]
 )
 
@@ -701,3 +714,106 @@ with tabs[7]:
 with tabs[8]:
     st.subheader("Raw Forensics Telemetry (JSON)")
     st.json(bundle)
+
+# ---------------------------------------------------------------------------
+# 10. CRYPTOGRAPHIC VULNERABILITY ASSESSMENT
+# ---------------------------------------------------------------------------
+with tabs[9]:
+    st.subheader("Evidence-Driven Cryptographic Vulnerability Assessment")
+    st.caption(vulnerability_assessment.get("methodology", "Assessment data is unavailable for this saved scan."))
+    summary = vulnerability_assessment.get("summary", {})
+    st.metric("Overall Cryptographic Posture", vulnerability_assessment.get("overall_posture", "Unknown"))
+    st.caption(
+        f"{summary.get('finding_count', 0)} rule-triggered finding(s) · "
+        f"Coverage: {summary.get('coverage_status', 'Unknown')}"
+    )
+
+    distribution = summary.get("severity_distribution", {})
+    severity_rows = [
+        {"Severity": severity, "Findings": distribution.get(severity, 0)}
+        for severity in ("Critical", "High", "Medium", "Low", "Informational")
+    ]
+    assessment_col1, assessment_col2 = st.columns(2)
+    with assessment_col1:
+        st.markdown("**Severity distribution**")
+        st.bar_chart(pd.DataFrame(severity_rows).set_index("Severity"))
+    with assessment_col2:
+        st.markdown("**Affected components**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"Component": name, "Findings": count}
+                    for name, count in summary.get("affected_components", {}).items()
+                ],
+                columns=["Component", "Findings"],
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.markdown("**Vulnerability / attack categories**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"Category": name, "Findings": count}
+                    for name, count in summary.get("vulnerability_categories", {}).items()
+                ],
+                columns=["Category", "Findings"],
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    st.markdown("### Findings")
+    assessment_findings = vulnerability_assessment.get("findings", [])
+    if not assessment_findings:
+        st.info("No rule-triggering weakness was observed. Review coverage and unknown evidence before interpreting this as a secure result.")
+    for finding in assessment_findings:
+        title = (
+            f"{finding.get('severity', 'Informational')} · "
+            f"{finding.get('vulnerability_name', 'Assessment finding')} "
+            f"({finding.get('confidence_level', 'Unknown')} confidence)"
+        )
+        with st.expander(title):
+            st.write(f"**Rule ID:** {finding.get('rule_id', 'Unknown')}")
+            st.write(f"**Vulnerability category:** {finding.get('vulnerability_category', 'Unknown')}")
+            st.write(f"**Affected component:** {finding.get('affected_component', 'Unknown')}")
+            st.write(f"**Observed parameter:** {finding.get('observed_parameter', 'Unknown')}")
+            st.write(f"**Expected secure configuration:** {finding.get('expected_secure_configuration', 'Not Assessed')}")
+            st.write(f"**Assessment status:** {finding.get('assessment_status', 'Unknown')}")
+            st.write(f"**Evidence classification:** {finding.get('evidence_classification', 'Unknown')}")
+            st.write(f"**Attack category:** {finding.get('attack_category', 'Not Assessed')}")
+            st.write(f"**Technical explanation:** {finding.get('technical_explanation', '')}")
+            st.write(f"**Rule condition:** {finding.get('rule_condition', 'Not available')}")
+            st.write("**Remediation recommendations**")
+            for recommendation in finding.get("remediation_recommendations", []):
+                st.markdown(f"- {recommendation}")
+            st.write("**Standards and references:**")
+            st.json(finding.get("standards_references", []))
+            st.write("**Applicable CVE records:**")
+            st.json(finding.get("applicable_cves", []))
+            st.write("**Supporting evidence:**")
+            st.json(finding.get("evidence", {}))
+
+    st.markdown("### Cryptographic Attack Surface Analysis")
+    st.caption("Attack categories describe conditional or theoretical relevance; they do not claim that exploitation is possible.")
+    for surface in vulnerability_assessment.get("cryptographic_attack_surface", []):
+        with st.expander(f"{surface.get('attack_category', 'Attack category')} — {surface.get('relevance', 'Unknown')}"):
+            st.write(f"**Necessary preconditions:** {surface.get('necessary_preconditions', 'Unknown')}")
+            st.write(f"**Observed evidence:** {surface.get('observed_evidence', 'Unknown')}")
+            st.write(f"**Limitations:** {surface.get('limitations', 'Not Assessed')}")
+
+    st.markdown("### Assessment Coverage and Unknowns")
+    coverage = vulnerability_assessment.get("coverage", {})
+    st.dataframe(
+        pd.DataFrame(
+            [
+                {"Area": area.replace("_", " ").title(), **details}
+                for area, details in coverage.items()
+            ],
+            columns=["Area", "status", "detail"],
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+    for limitation in vulnerability_assessment.get("limitations", []):
+        st.caption(f"• {limitation}")
